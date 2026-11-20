@@ -1,4 +1,4 @@
-*NOTE: I get many messages expressing interest in this system.  I plan on offering an Arduino programmable filght computer with open source code by late-2024. You can contact me at https://www.rocketryforum.com/members/sparkyvt.810/
+*NOTE: I get many messages expressing interest in this system.  I plan on offering an Arduino programmable filght computer with open source code by late-2027. You can contact me at https://www.rocketryforum.com/members/sparkyvt.810/
 
 HPR Rocket Flight Computer
 Original sketch by SparkyVT
@@ -8,7 +8,7 @@ TRA #12111, L3
 --------DESCRIPTION----------
 This code base is the software to run an advanced flight computer in high-power amateur rockets. Hardware setups vary, 
 but typically can fit within a 38mm airframe. It has similar capability as a TeleMega, but without a smart-phone app 
-or advanced interfaces. Flight-tested on over 250 successful flights, including M-and-N powered supersonic flights to
+or advanced interfaces. Flight-tested on over 350 successful flights, including M-and-N powered supersonic flights to
 over 34K feet and Mach 2.3. For large or high-power projects, a commercially avialble backup computer is strongly 
 recommended.  
 
@@ -65,7 +65,6 @@ Compatible with Teensy 3.2, 3.5, 3.6, 4.0, 4.1
                MCU: Arduino Nano 33 BLE
          Telemetry: RFM96W 433MHz (USA: Ham License Required, EUR: License Free) or RFM95W 915MHz (USA: License Free)
                GPS: Ublox SAM-M8Q (optional)
-               IMU: Sparkfun LSM9DS1 breakout
                LCD: 20X4 Sparkfun LCD
            SD Card: Adafruit SD Card breakout board
            Antenna: 433Mhz 5-element Yagi (Ham Only) or 900Mhz (License Free)
