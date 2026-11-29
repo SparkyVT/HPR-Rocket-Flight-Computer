@@ -3,6 +3,21 @@
 //Written by SparkyVT, TRA #12111, NAR #85720, L3
 //-----------Change Log--------------------------
 //29 Nov 23: Broke out a separate header file to make reading the main file easier
+
+//-----------------------------------------
+//Primary Rocket Attributes
+//-----------------------------------------
+struct{
+  float alt = 0.0F;
+  float downRangeX = 0.0F;
+  float downRangeY = 0.0F;
+  float velocityX = 0.0F;
+  float velocityY = 0.0F;
+  float pitchX = 0.0F;
+  float yawY = 0.0F;
+  float rollZ = 0.0F;
+  float offVert = 0.0F;
+} Kalman;
 //-----------------------------------------
 //EEPROM Locations
 //-----------------------------------------
@@ -364,6 +379,7 @@ struct  eventList{
   bool mainDeploy = false;
   bool touchdown = false;
   bool timeOut = false;
+  bool change = false;
   };
 struct eventList events;
 struct eventList resetEvents;
@@ -447,7 +463,6 @@ struct{
 uint8_t dataPacket[256];
 bool liftoffSync = false;
 unsigned long TXstartTime;
-bool implicitHdr = false;
 bool syncFreq = false;
 uint8_t pktPosn = 0;
 uint8_t pktSize = 0;
@@ -485,6 +500,7 @@ struct{
   uint8_t satNum = 0;
   bool pktCallsign = false;  
   uint32_t lastSampTime = 0UL;
+  bool implicitMode = false;
 } radio;
 //-----------------------------------------
 //continuity Booleans
@@ -504,8 +520,6 @@ struct{
 //-----------------------------------------
 //Non-Event Booleans
 //-----------------------------------------
-bool rotnOK = true;
-bool altOK = false;
 bool beep = false;
 bool pyroFire = false;
 bool fileClose = false;
@@ -554,6 +568,7 @@ struct{
   float seaLevelPressure = 1013.25;
   float tempOffset;
   float pressOffset;
+  float pressLimit;
 } baro; 
 //-----------------------------------------
 //Baro Reporting Variables
@@ -574,19 +589,23 @@ int magOffVert = 0;
 int magPitch = 0;
 int magYaw = 0;
 //-----------------------------------------
-//gyro & rotation variables
+//Rotation variables
 //-----------------------------------------
-long dx = 0L;
-long dy = 0L;
-long dz = 0L;
-float yawY0;
-float pitchX0;
-int pitchX;
-int yawY;
-long rollZ = 0;
-const float mlnth = 0.000001;
-int offVert = 0;
-bool rotationFault = false;
+struct{
+  long dx = 0L;
+  long dy = 0L;
+  long dz = 0L;
+  float yawY0;
+  float pitchX0;
+  int pitchX;
+  int yawY;
+  long rollZ = 0;
+  int offVert = 0;
+  bool fault = false;
+  bool change = false;
+  bool rotnOK = true;
+  bool altOK = false;
+} rotn;
 //-----------------------------------------
 //Rotation timing variables
 //-----------------------------------------
@@ -595,6 +614,18 @@ unsigned long rotnRate = 10000UL;//100 updates per second
 //-----------------------------------------
 //velocity calculation variables
 //-----------------------------------------
+#if defined (__IMXRT1062__) //Teensy4.1 has 64bit FPU
+const double mlnth = 0.000001;
+double accelVel = 0.0;
+double accelAlt = 0.0;
+double maxVelocity = 0.0;
+double fusionVel = 0.0;
+double fusionAlt = 0.0;
+double thresholdVel = 35.0;
+double thresholdAlt = 61.0;
+
+#else
+const float mlnth = 0.000001;
 float accelVel = 0.0F;
 float accelAlt = 0.0F;
 float maxVelocity = 0.0F;
@@ -602,6 +633,9 @@ float fusionVel = 0.0F;
 float fusionAlt = 0.0F;
 float thresholdVel = 35.0F;
 float thresholdAlt = 61.0F;
+
+#endif
+
 uint32_t clearRailTime = 250000UL;
 //-----------------------------------------
 //beeper variables
@@ -628,16 +662,19 @@ const uint32_t shortBeepLen = 10000UL;
 //SD card writing variables
 //-----------------------------------------
 uint32_t writeStart;
-uint32_t writeTime;
+uint32_t writeTime = 0UL;
 uint32_t maxWriteTime;
 uint32_t writeThreshold = 10000UL;
 uint32_t writeThreshCount = 0UL;
 int strPosn = 0;
+bool SDpyroWrite = false;
+bool SDcontWrite = false;
 bool syncApogee = false;
 bool syncMains = false;
 const byte decPts = 2;
 const byte base = 10;
-char dataString[1024];
+char dataString[10240];
+uint16_t ringBuffLimit = 9900;
 uint8_t maxAltDigits[6] = {0,0,0,0,0,0};
 uint8_t maxVelDigits[4] = {0,0,0,0};
 uint8_t voltageDigits[2] = {0,0};
@@ -656,16 +693,16 @@ const char cs = ',';
 //GNSS Variables
 //-----------------------------------------
 struct eventData{
-  float latitude;
-  float longitude;
+  float latitude = 0.0;
+  float longitude = 0.0;
   float alt = 0.0;
-  int year;
-  uint8_t month;
-  uint8_t day;
-  uint8_t hour;
-  uint8_t minute;
-  uint8_t second;
-  uint8_t mili;
+  int year = 0;
+  uint8_t month = 0;
+  uint8_t day = 0;
+  uint8_t hour = 0;
+  uint8_t minute = 0;
+  uint8_t second = 0;
+  uint8_t mili = 0;
 };
 struct {
   float alt = 0.0;

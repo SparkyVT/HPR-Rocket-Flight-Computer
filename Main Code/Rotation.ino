@@ -103,27 +103,27 @@ void getQuatRotn(float dx, float dy, float dz, float gyroGain){
   Rotn3[3] = a2 - b2 - c2 + d2;
   
   //compute 3D orientation
-  pitchX = speedAtan2(Rotn3[2], Rotn3[3]);//this returns tenths of a degree, not whole degrees
-  yawY = speedArcSin(-1*Rotn3[1]);//this returns tenths of a degree, not whole degrees
+  rotn.pitchX = speedAtan2(Rotn3[2], Rotn3[3]);//this returns tenths of a degree, not whole degrees
+  rotn.yawY = speedArcSin(-1*Rotn3[1]);//this returns tenths of a degree, not whole degrees
   
   prevRollZ = quatRollZ;
   quatRollZ = speedAtan2(Rotn2[1], Rotn1[1]);
   if(quatRollZ - prevRollZ > 1800){fullRollZ--;}
   else if(quatRollZ - prevRollZ < -1800){fullRollZ++;}
-  rollZ = (fullRollZ*3600 + quatRollZ)*.1;//this is in whole degrees since its usually MUCH bigger than pitch and yaw
+  rotn.rollZ = (fullRollZ*3600 + quatRollZ)*.1;//this is in whole degrees since its usually MUCH bigger than pitch and yaw
 
   //Compute angle off vertical
-  float tanYaw = speedTan(yawY);
-  float tanPitch = speedTan(pitchX);
+  float tanYaw = speedTan(rotn.yawY);
+  float tanPitch = speedTan(rotn.pitchX);
   float hyp1 = tanYaw*tanYaw + tanPitch*tanPitch;
   float hyp2 = powf(hyp1, 0.5);
-  offVert = speedArcTan(hyp2);//this returns tenths of a degree, not whole degrees
+  rotn.offVert = speedArcTan(hyp2);//this returns tenths of a degree, not whole degrees
 
   //as long as the rocket never exceeded 45 degrees, set the rotnOK variable to whether or not the current off-vertical rotation is within the allowable cone
-  rotnOK = (!rotationFault && offVert < settings.maxAngle) ? true : false;
+  rotn.rotnOK = (!rotn.fault && rotn.offVert < settings.maxAngle) ? true : false;
   
   //if the rocket goes outside a 45 degree cone, then permanently shut-down all airstart events.  The rocket is probably skywriting or experienced a failure
-  if (!rotationFault && offVert > 450){rotationFault = true; rotnOK = false;}
+  if (!rotn.fault && rotn.offVert > 450){rotn.fault = true; rotn.rotnOK = false;}
   
 }//end getQuatRotn
 
@@ -159,23 +159,23 @@ void getDCM2DRotn(long dx, long dy, long dz, float gyroGain){
   rawY += (cosZ * dy + sinZ * dx);
 
   //Compute Pitch, Roll, Yaw
-  rollZ = (long)((rawZ * gyroGain) * mlnth);
-  pitchX = (int)((rawX * gyroGain) * mlnth * 10);//we report the value in tenths of a degree, not whole degrees
-  yawY =   (int)((rawY * gyroGain) * mlnth * 10);
+  rotn.rollZ = (long)((rawZ * gyroGain) * mlnth);
+  rotn.pitchX = (int)((rawX * gyroGain) * mlnth * 10);//we report the value in tenths of a degree, not whole degrees
+  rotn.yawY =   (int)((rawY * gyroGain) * mlnth * 10);
 
   //Compute off-vertical
-  float tanYaw = speedTan(yawY);
+  float tanYaw = speedTan(rotn.yawY);
   tanYaw *= tanYaw;
-  float tanPitch = speedTan(pitchX);
+  float tanPitch = speedTan(rotn.pitchX);
   tanPitch *= tanPitch;
-  offVert = speedArcTan(powf(tanYaw + tanPitch, 0.5));
+  rotn.offVert = speedArcTan(powf(tanYaw + tanPitch, 0.5));
 
   //Check if the max angle is exceeded, shutdown staging if angle > 45 is detected
   if ((!events.apogee) || settings.testMode){
       
     //check to see if the maximum angle has been exceeded
-    if (!rotationFault && offVert > settings.maxAngle) {rotnOK = false;}
-    if (!rotationFault && offVert > 450){rotationFault = true; rotnOK = false;}}
+    if (!rotn.fault && rotn.offVert > settings.maxAngle) {rotn.rotnOK = false;}
+    if (!rotn.fault && rotn.offVert > 450){rotn.fault = true; rotn.rotnOK = false;}}
 }//end void
 
 float rollError;
@@ -222,9 +222,9 @@ void setCanards(){
   lastUpdate = timeNow;
 
   //Determine current position error
-  rollError = rollZ%360 - rollSetPoint;
-  pitchError = pitchX * 0.1 - pitchSetPoint;//pitch is reported in tenths of a degree
-  yawError = yawY * 0.1 - yawSetPoint;//yaw is reported in tenths of a degree
+  rollError = rotn.rollZ%360 - rollSetPoint;
+  pitchError = rotn.pitchX * 0.1 - pitchSetPoint;//pitch is reported in tenths of a degree
+  yawError = rotn.yawY * 0.1 - yawSetPoint;//yaw is reported in tenths of a degree
 
   //Calculate air density
   const float R = 287.05; //R value for dry air
@@ -355,7 +355,7 @@ void setCanards(){
   const boolean serialPlotter = true;
   if(settings.testMode && !serialPlotter){
     Serial.print("***Time: ");Serial.println(fltTime.timeCurrent*mlnth, 2);
-    Serial.print("Roll, Pitch, Yaw: ");Serial.print(rollZ);Serial.print(", ");Serial.print(pitchX*.1, 2);Serial.print(", ");Serial.println(yawY*.1, 2);
+    Serial.print("Roll, Pitch, Yaw: ");Serial.print(rotn.rollZ);Serial.print(", ");Serial.print(rotn.pitchX*.1, 2);Serial.print(", ");Serial.println(rotn.yawY*.1, 2);
     Serial.print("Error from set point: ");Serial.print(rollError);Serial.print(", ");Serial.print(pitchError);Serial.print(", ");Serial.println(yawError);
     Serial.print("Roll Input: ");Serial.println(rollTorqueInput, 2);
     Serial.print("Yaw Input: ");Serial.println(yawTorqueInput, 2);

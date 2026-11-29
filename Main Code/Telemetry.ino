@@ -203,6 +203,7 @@ void buildTelmetryPkt(){
     //send the packet
     sendPkt = true;
     pktSize = 42;
+    if(radio.implicitMode){pktSize = 62;}
     if(radioDebug && settings.testMode){if(settings.serialDebug==3){Serial.println("");} Serial.print(F("PreFlight Packet Sent"));}
 
     //set the FHSS flags
@@ -243,11 +244,11 @@ void buildTelmetryPkt(){
     dataPacket[pktPosn + 3] = lowByte(radio.alt);//4
     dataPacket[pktPosn + 4] = highByte(radio.alt);//5
     //Roll data
-    radio.roll = rollZ;
+    radio.roll = rotn.rollZ;
     dataPacket[pktPosn + 5] = lowByte(radio.roll);//6
     dataPacket[pktPosn + 6] = highByte(radio.roll);//7
     //Off Vertical data
-    radio.offVert = offVert;
+    radio.offVert = rotn.offVert;
     dataPacket[pktPosn + 7] = lowByte(radio.offVert);//8
     dataPacket[pktPosn + 8] = highByte(radio.offVert);//9
     //Acceleration
@@ -276,6 +277,12 @@ void buildTelmetryPkt(){
       //send packet
       sendPkt = true;
       pktSize = 62;
+      //ground station resiliency tests
+      if(settings.testMode && radioDebug){
+        //test the ground station ability to handle a long break between packets
+        if(radio.packetnum >= 35 && radio.packetnum <=50){sendPkt = false;}
+        //test the ground station ability to handle a CRC error
+        if(radio.packetnum == 60){pktSize = 48;}}
       //debug output
       if(radioDebug && settings.testMode){
         if(settings.serialDebug==3){Serial.println("");}
@@ -316,6 +323,7 @@ void buildTelmetryPkt(){
       //send the packet
       sendPkt = true;
       pktSize = 26;
+      if(radio.implicitMode){pktSize = 62;}
       if(settings.FHSS){syncFreq = true;}
        //debug output
       if(radioDebug && settings.testMode){if(settings.serialDebug==3){Serial.println("");}Serial.print(F("Post Flight Packet Sent"));}

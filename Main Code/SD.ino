@@ -31,6 +31,8 @@
 //21 JUN 22: minor bug fixes and tweaks
 //27 NOV 22: adds an optional GPS output file containing the NMEA strings
 //28 FEB 26: adds rename capability for more unique filenames
+//20 NOV 26: preallocates both log files and only calls the write function when at least 512 bytes are available to write
+//30 NOV 26: only writes sample data on new samples, duplicated values eliminated in the flight log file
 //---------------------------------
 #if defined (__MK66FX1M0__) || defined (__MK64FX512__) || defined (ARDUINO_TEENSY41)
   //Teensy 3.5, 3.6, 4.0, 4.1
@@ -51,8 +53,6 @@
   File gpsFile;
 #endif
 
-//GPS log variable
-char GPSlog[1024];
 
 void beginSD(){
 
@@ -71,7 +71,11 @@ void beginSD(){
       if(!SD.begin(pins.SD_CS)){Serial.println(F("SD card failed!"));}
       else{Serial.println(F("SD Card OK!"));}}
 
-  #endif  
+  #endif
+
+  //set the size of the ring buffer so we only call this function once
+  ringBuffLimit = sizeof(dataString) - 500;
+
 }
 
 void restartSD(){
@@ -220,7 +224,9 @@ void parseEEPROMsettingsSD(){
 void createNextFileSD(){
 
   char fileName[20] = "FLIGHT01.txt";
+  uint64_t PREALLOCATE_SIZE = 0ULL;
   
+  //Look for existing instances of the log file
   if(settings.testMode){Serial.print(F("Creating new SD card file: FLIGHT"));}
   n=0;
   while (SD.exists(fileName)) {
@@ -228,10 +234,16 @@ void createNextFileSD(){
     if(n<10){itoa(n, fileName + 7,10);}
     else{itoa(n, fileName + 6,10);}
     fileName[8]='.';}
-  outputFile = SD.open(fileName, FILE_WRITE);
+
+  //outputFile = SD.open(fileName, FILE_WRITE);
+  outputFile = SD.open(fileName, O_RDWR | O_CREAT | O_TRUNC);
+  if(settings.testMode){PREALLOCATE_SIZE = 2ULL * 1024ULL * 1024ULL;}
+  else{PREALLOCATE_SIZE = 15ULL * 1024ULL * 1024ULL;}
+  outputFile.preAllocate(PREALLOCATE_SIZE);
+
   //Print header
   outputFile.print(F("timeStamp,accelX,accelY,accelZ,gyroX,gyroY,gyroZ,highGx,highGy,highGz,"));
-  if(settings.testMode){outputFile.print(F("cyclesBtwn,writeFlags,sampleTime,writeTime,"));}
+  if(settings.testMode){outputFile.print(F("cyclesBtwn,writeFlags,sampleTime,writeTime,bufferChars,"));}
   outputFile.println(F("smoothHighGz,rollZ,yawY,pitchX,offVert,intVel,intAlt,fusionVel,fusionAlt,fltEvents,radioCode,pyroCont,pyroFire,pyroPin,baroAlt,altMoveAvg,baroVel,baroPress,baroTemp,battVolt,magX,magY,magZ,gnssLat,gnssLon,gnssSpeed,gnssAlt,gnssAngle,gnssSatellites,radioPacketNum"));
   outputFile.flush();
 
@@ -249,7 +261,11 @@ void createNextFileSD(){
     fileName[11]= 'e';
     fileName[12]= 'a';
     fileName[13]= '\0';
-    gpsFile = SD.open(fileName, FILE_WRITE);
+    //gpsFile = SD.open(fileName, FILE_WRITE);
+    gpsFile = SD.open(fileName, O_RDWR | O_CREAT | O_TRUNC);
+    if(settings.testMode){PREALLOCATE_SIZE = 512ULL * 1024ULL;}
+    else{PREALLOCATE_SIZE = 2ULL * 1024ULL * 1024ULL;}
+    gpsFile.preAllocate(PREALLOCATE_SIZE);
     gpsFile.println("GPS Log");}
 
   if(settings.testMode){
@@ -324,25 +340,48 @@ void readFlightSettingsSD(){
 }//end readFlightSettingsSD
 
 void writeSDflightData(){
+
+  bool accelFlag = false;
+  bool gyroFlag = false;
+
   //Timestamp
   writeULongData(fltTime.timeCurrent);
   //Accel Data
-  writeIntData(accel.x);
-  writeIntData(accel.y);
-  writeIntData(accel.z);
+  if(accel.newSamp){
+    writeIntData(accel.x);
+    writeIntData(accel.y);
+    writeIntData(accel.z);
+    accel.newSamp = false;
+    if(settings.testMode){accelFlag = true;}}
+  else{
+    dataString[strPosn]=cs;strPosn++;
+    dataString[strPosn]=cs;strPosn++;
+    dataString[strPosn]=cs;strPosn++;}
   //Gyro Data
-  writeIntData(gyro.x);
-  writeIntData(gyro.y);
-  writeIntData(gyro.z);
+  if(gyro.newSamp){
+    writeIntData(gyro.x);
+    writeIntData(gyro.y);
+    writeIntData(gyro.z);
+    gyro.newSamp = false;
+    if(settings.testMode){gyroFlag = true;}}
+  else{
+    dataString[strPosn]=cs;strPosn++;
+    dataString[strPosn]=cs;strPosn++;
+    dataString[strPosn]=cs;strPosn++;}
   //HighG Accel Data
-  writeIntData(highG.x);
-  writeIntData(highG.y);
-  writeIntData(highG.z);
+  if(highG.newSamp){
+    writeIntData(highG.x);
+    writeIntData(highG.y);
+    writeIntData(highG.z);}
+  else{
+    dataString[strPosn]=cs;strPosn++;
+    dataString[strPosn]=cs;strPosn++;
+    dataString[strPosn]=cs;strPosn++;}                        
   //debug output for write flags
   if(settings.testMode){
     writeIntData(cyclesBtwn);
-    writeBoolData(accel.newSamp);
-    writeBoolData(gyro.newSamp);
+    writeBoolData(accelFlag);
+    writeBoolData(gyroFlag);
     writeBoolData(highG.newSamp);
     writeBoolData(mag.newSamp);
     writeBoolData(baro.newSamp);
@@ -353,16 +392,25 @@ void writeSDflightData(){
     dataString[strPosn] = cs;strPosn++;
     writeULongData(sampleTime);
     writeULongData(writeTime);
+    writeIntData(strPosn);
     cyclesBtwn = 0;}
-  //reset write flags
-  accel.newSamp = gyro.newSamp = highG.newSamp = false;
   //Smoothed high-G data
-  writeIntData((int16_t)highGsmooth);
+  if(highG.newSamp){
+    writeIntData((int16_t)highGsmooth);
+    highG.newSamp = false;}
+  else{dataString[strPosn]=cs;strPosn++;}
   //Integrated Rotation Values
-  writeLongData(rollZ);
-  writeIntData(yawY);
-  writeIntData(pitchX);
-  writeIntData(offVert);
+  if(rotn.change){
+    writeLongData(rotn.rollZ);
+    writeFloatData((float)(rotn.yawY*0.1F), 1);
+    writeFloatData((float)(rotn.pitchX*0.1F), 1);
+    writeFloatData((float)(rotn.offVert*0.1F), 1);
+    rotn.change = false;}
+  else{
+    dataString[strPosn]=cs;strPosn++;
+    dataString[strPosn]=cs;strPosn++;
+    dataString[strPosn]=cs;strPosn++;
+    dataString[strPosn]=cs;strPosn++;}
   //Integrated Speed and Altitude
   writeFloatData(accelVel, 2);
   writeFloatData(accelAlt, 2);
@@ -370,46 +418,57 @@ void writeSDflightData(){
   writeFloatData(fusionVel, 2);
   writeFloatData(fusionAlt, 2);
   //Flight Event Flags
-  writeBoolData(events.liftoff);
-  writeBoolData(events.boosterBurnout);
-  writeBoolData(events.boosterBurnoutCheck);
-  if(settings.fltProfile == '2'){
-    writeBoolData(events.boosterSeparation);
-    writeBoolData(events.sustainerFireCheck);
-    writeBoolData(events.sustainerFire);
-    writeBoolData(events.sustainerIgnition);
-    writeBoolData(events.sustainerBurnout);}
-  if(settings.fltProfile == 'A'){
-    writeBoolData(events.airStart1Check);
-    writeBoolData(events.airStart1Fire);
-    writeBoolData(events.airStart1Ignition);
-    writeBoolData(events.airStart1Burnout);
-    writeBoolData(events.airStart2Check);
-    writeBoolData(events.airStart2Fire);
-    writeBoolData(events.airStart2Ignition);
-    writeBoolData(events.airStart2Burnout);}
-  writeBoolData(events.apogee);
-  writeBoolData(events.apogeeFire);
-  writeBoolData(events.mainDeploy);
-  writeBoolData(events.touchdown);
-  writeBoolData(events.timeOut);
+  if(events.change){
+    writeBoolData(events.liftoff);
+    writeBoolData(events.boosterBurnout);
+    writeBoolData(events.boosterBurnoutCheck);
+    if(settings.fltProfile == '2'){
+      writeBoolData(events.boosterSeparation);
+      writeBoolData(events.sustainerFireCheck);
+      writeBoolData(events.sustainerFire);
+      writeBoolData(events.sustainerIgnition);
+      writeBoolData(events.sustainerBurnout);}
+    if(settings.fltProfile == 'A'){
+      writeBoolData(events.airStart1Check);
+      writeBoolData(events.airStart1Fire);
+      writeBoolData(events.airStart1Ignition);
+      writeBoolData(events.airStart1Burnout);
+      writeBoolData(events.airStart2Check);
+      writeBoolData(events.airStart2Fire);
+      writeBoolData(events.airStart2Ignition);
+      writeBoolData(events.airStart2Burnout);}
+    writeBoolData(events.apogee);
+    writeBoolData(events.apogeeFire);
+    writeBoolData(events.mainDeploy);
+    writeBoolData(events.touchdown);
+    writeBoolData(events.timeOut);}
   dataString[strPosn] = cs;strPosn++;
-  writeIntData(radio.event);
+  if(events.change){
+    writeIntData(radio.event);
+    events.change = false;}
+  else{dataString[strPosn] = cs;strPosn++;}
   //Continuity Data
-  dataString[strPosn] = 'C';strPosn++;
-  writeBoolData(pyro1.contStatus);
-  writeBoolData(pyro2.contStatus);
-  writeBoolData(pyro3.contStatus);
-  writeBoolData(pyro4.contStatus);
+  if(SDcontWrite){
+    dataString[strPosn] = 'C';strPosn++;
+    writeBoolData(pyro1.contStatus);
+    writeBoolData(pyro2.contStatus);
+    writeBoolData(pyro3.contStatus);
+    writeBoolData(pyro4.contStatus);
+    SDcontWrite = false;}
   dataString[strPosn] = cs;strPosn++;
   //Pyro Firing Data
-  dataString[strPosn] = 'F';strPosn++;
-  writeBoolData(pyro1.fireStatus);
-  writeBoolData(pyro2.fireStatus);
-  writeBoolData(pyro3.fireStatus);
-  writeBoolData(pyro4.fireStatus);
-  dataString[strPosn] = cs;strPosn++;
-  writeIntData(pins.firePin);
+  if(SDpyroWrite){
+    dataString[strPosn] = 'F';strPosn++;
+    writeBoolData(pyro1.fireStatus);
+    writeBoolData(pyro2.fireStatus);
+    writeBoolData(pyro3.fireStatus);
+    writeBoolData(pyro4.fireStatus);
+    dataString[strPosn] = cs;strPosn++;
+    writeIntData(pins.firePin);
+    SDpyroWrite = false;}
+  else{
+    dataString[strPosn] = cs;strPosn++;
+    dataString[strPosn] = cs;strPosn++;}
   //Barometer
   if (baro.newSamp) {
     writeFloatData2(baro.Alt, 2);
@@ -419,10 +478,14 @@ void writeSDflightData(){
     baro.newSamp=false;}
   else{for(byte i = 0; i < 4; i++){dataString[strPosn]=cs;strPosn++;}}
   //Temperature
-  if(baro.newTemp){writeFloatData(baro.temperature, 2);baro.newTemp=false;}
+  if(baro.newTemp){
+    writeFloatData(baro.temperature, 2);
+    baro.newTemp=false;}
   else{dataString[strPosn]=cs;strPosn++;}
   //Battery Voltage
-  if(writeVolt){writeFloatData(voltage, 2);writeVolt = false;}
+  if(writeVolt){
+    writeFloatData(voltage, 2);
+    writeVolt = false;}
   else{dataString[strPosn]=cs;strPosn++;}
   //Magnetometer Data
   if (mag.newSamp){
@@ -450,16 +513,24 @@ void writeSDflightData(){
   dataString[strPosn] = '\r';strPosn++;
   dataString[strPosn] = '\n';strPosn++;
   dataString[strPosn] = '\0';
+
   // write the string to file and capture the time it takes to write to the SD card
-  if(settings.testMode){writeStart = micros();}
-  outputFile.write(dataString, strPosn);
-  if(settings.testMode){writeTime = micros() - writeStart;
-    if(writeTime > maxWriteTime){maxWriteTime = writeTime;}
-    if(writeTime > writeThreshold){writeThreshCount++;}}
-  strPosn = 0;
+  writeTime = 0;
+  if((!outputFile.isBusy() && strPosn >= 512) || strPosn >= ringBuffLimit){
+    if(settings.testMode){writeStart = micros();}
+    outputFile.write(dataString, strPosn);
+    if(settings.testMode){
+      writeTime = micros() - writeStart;
+      if(writeTime > maxWriteTime){maxWriteTime = writeTime;}
+      if(writeTime > writeThreshold){writeThreshCount++;}}
+    strPosn = 0;}
+  
 }//end write SD data
 
 void writeSDfooterClose(){
+  //clear the remaining buffer
+  outputFile.write(dataString, strPosn);
+  strPosn = 0;
   //Print the initial conditions
   outputFile.println(F("Max Baro Alt,Max GPS Alt,Max Speed,Max Gs,baseAlt,padTime,initial Y ang,initial X ang,accelX0,accelY0,accelZ0,highGz0,magX0,magY0,magZ0,gyroBiasX,gyroBiasY,gyroBiasZ,accelBiasX,accelBiasY,accelBiasZ,highGbiasX,highGbiasY,highGbiasZ,magBiasX,magBiasY,magBiasZ,baroPressureOffset,baroTempOffset"));
   writeULongData((uint32_t)(baro.maxAlt*unitConvert));
@@ -468,8 +539,8 @@ void writeSDfooterClose(){
   writeFloatData(maxG/9.80665, 2);
   writeFloatData(baro.baseAlt, 2);
   writeFloatData(((float)fltTime.padTime/(float)1000000), 2);
-  writeFloatData(yawY0, 2);
-  writeFloatData(pitchX0, 2);
+  writeFloatData(rotn.yawY0, 2);
+  writeFloatData(rotn.pitchX0, 2);
   writeIntData(accel.x0);
   writeIntData(accel.y0);
   writeIntData(accel.z0);
@@ -578,9 +649,14 @@ void writeSDfooterClose(){
   outputFile.write(dataString, strPosn);    
   strPosn=0;
 
-  //close the file
+  //close the files
+  outputFile.sync();
+  outputFile.truncate();
   outputFile.close();
-  if(settings.GPSlog){gpsFile.close();}
+  if(settings.GPSlog){
+    gpsFile.sync();
+    gpsFile.truncate();
+    gpsFile.close();}
 }//end SD footer and close
 
 void renameFileSD(){
@@ -595,7 +671,7 @@ void renameFileSD(){
   strPosn--;
   writeIntData(gnss.liftoff.minute);
   strPosn--;
-  dataString[strPosn] = ' ';
+  dataString[strPosn] = '_';
   strPosn++;
   uint8_t i = 0;
   while(settings.rocketName[i] != '\0' && i < sizeof(settings.rocketName)){
@@ -687,11 +763,40 @@ float parseNextVariable(bool flag){
 void updateGPSlogSD(char c){
 
   static uint16_t logPosn = 0;
+  //GPS log variable
+  static char GPSlog1[1024];
+  static char GPSlog2[1024];
+  static char *activeBuff = GPSlog1;
+  static uint8_t activeLog = 1;
+  static bool writeLog1 = false;
+  static bool writeLog2 = false;
 
-  if(logPosn < sizeof(GPSlog)){
-    GPSlog[logPosn] = c;
+  //if the current log isn't full, record the value
+  if(logPosn < 1024){
+    activeBuff[logPosn] = c;
     logPosn++;}
+  //if the current log is full, then switch logs, set the write flag, and record the value
   else{
-    gpsFile.write(GPSlog, logPosn);
+    if(activeLog == 1){
+      activeBuff = GPSlog2;
+      activeLog = 2;
+      writeLog1 = true;
+      //if the log is full, then we have to write it before proceeding
+      if(writeLog2){gpsFile.write(GPSlog2, 1024);}}
+    else{
+      activeBuff = GPSlog1;
+      activeLog = 1;
+      writeLog2 = true;
+      //if the log is full, then we have to write it before proceeding
+      if(writeLog1){gpsFile.write(GPSlog1, 1024);}}
     logPosn = 0;
-    GPSlog[logPosn] = c;}}
+    activeBuff[logPosn] = c;}
+  
+  //write the log to the SD card if its not busy
+  if(writeLog1 && !gpsFile.isBusy()){
+    gpsFile.write(GPSlog1, 1024);
+    writeLog1 = false;}
+  if(writeLog2 && !gpsFile.isBusy()){
+    gpsFile.write(GPSlog2, 1024);
+    writeLog2 = false;}
+  }//end updateGPSlogSD
