@@ -314,13 +314,13 @@ bool config70cmSX127X(){
     successFlag = false;}
 
   //set flag for implicit header
-  implicitHdr = true;
+  radio.implicitMode = true;
 
   return successFlag;}
 
 bool setFreqSX127X(float freq){
 
-  boolean successFlag = true;
+  bool successFlag = true;
 
   //set bus
   activeBus = &radioBus;

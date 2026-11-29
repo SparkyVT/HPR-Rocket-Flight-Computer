@@ -372,13 +372,13 @@ bool rapidReset(){
 
   //Compute the acceleromter based rotation angle
   if(cone20deg){
-    if (accel.y >= 0) {yawY0 = speedArcSin(min(1, (float)accel.y / (float)g));}
-    else {yawY0 = speedArcSin(max(-1, (float)accel.y / (float)g));}
+    if (accel.y >= 0) {rotn.yawY0 = speedArcSin(min(1, (float)accel.y / (float)g));}
+    else {rotn.yawY0 = speedArcSin(max(-1, (float)accel.y / (float)g));}
   
-    if (accel.x >= 0) {pitchX0 = asin(min(1, (float)accel.x / (float)g));}
-    else {pitchX0 = speedArcSin(max(-1, (float)accel.x / (float)g));}
+    if (accel.x >= 0) {rotn.pitchX0 = asin(min(1, (float)accel.x / (float)g));}
+    else {rotn.pitchX0 = speedArcSin(max(-1, (float)accel.x / (float)g));}
   
-    if(pitchX0 > 200 || yawY0 > 200){cone20deg = false;}}
+    if(rotn.pitchX0 > 200 || rotn.yawY0 > 200){cone20deg = false;}}
 
   //------------------------------------------------------
   //determine flight phase

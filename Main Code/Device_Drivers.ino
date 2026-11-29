@@ -1064,6 +1064,9 @@ bool beginLPS25H() {
   //Initiate single shot
   write8(LPS25H_REGISTER_CTRL_REG2, 0x01);
 
+  //set barometric pressure limit
+  baro.pressLimit = 260.0F;
+
   //set time between samples
   baro.timeBtwnSamp = 40000UL;
 
@@ -1296,6 +1299,9 @@ boolean beginMPL3115A2() {
     return false;}
   Serial.println(F("MPL3115A2 OK!"));
 
+  //set barometric pressure limit
+  baro.pressLimit = 200.0F;
+
   //set the sampling frequency
   baro.timeBtwnSamp = 35000UL;
 
@@ -1444,6 +1450,9 @@ bool beginBMP180() {
 
   //since everthing happens in a timed sequence, we need to check it every cycle
   baro.timeBtwnSamp = 0;
+
+  //set barometric pressure limit
+  baro.pressLimit = 300.0F;
 
   return true;}
 
@@ -1647,7 +1656,7 @@ typedef struct
 
 bmp280_calib_data _bmp280_calib;
 
-boolean beginBMP280() {
+bool beginBMP280() {
 
   //Define bus settings and start bus
   if (sensors.baroBusType == 'I') {
@@ -1671,6 +1680,9 @@ boolean beginBMP280() {
     Serial.println(F("BMP280 not found!"));
     return false;}
   Serial.println(F("BMP280 OK!"));
+
+  //set barometric pressure limit
+  baro.pressLimit = 300.0F;
 
   //set the sampling control rate
   baro.timeBtwnSamp = 38100UL;
@@ -1865,7 +1877,7 @@ typedef struct
 
 bmp388_calib_data bmp388cal;
 
-boolean beginBMP388() {
+bool beginBMP388() {
 
 #define BMP388_REGISTER_CHIPID 0x00
 #define BMP388_REGISTER_PWR_CTRL  0x1B
@@ -1983,6 +1995,9 @@ boolean beginBMP388() {
   //osr_p: 100 = 16x (2:0)
   //osr_t: 001 = 2x  (5:3)
   write8(BMP388_REGISTER_OSR, 0b00001100);
+
+  //set barometric pressure limit
+  baro.pressLimit = 300.0F;
 
   //set the sampling control rate
   baro.timeBtwnSamp = 40000UL;
@@ -2154,6 +2169,9 @@ bool beginMS56XX() {
 
   //get another pressure
   cmdMS56XX(0x48);
+
+  //set barometric pressure limit
+  baro.pressLimit = 10.0F;
 
   //set the sampling control rate to 110Hz
   baro.timeBtwnSamp = 9090UL;

@@ -11,7 +11,7 @@ void checkEvents(){
 
   //Check for timeout
   if (!events.timeOut && !pyroFire && fltTime.timeCurrent > settings.rcdTime) {
-    events.timeOut = true;
+    events.timeOut = events.change = true;
     events.postFlight = true;
     events.inFlight = false;
     radio.event = Time_Limit;
@@ -29,7 +29,9 @@ void checkEvents(){
   //or the integrated speed is greater than the liftoff detection threshold 
   //or the integrated altitude is greater than the liftoff detection threshold
   if (events.falseLiftoffCheck) {
-    if (fltTime.timeCurrent > fltTime.detectLiftoffTime || accelVel > thresholdVel || accelAlt > thresholdAlt) {events.falseLiftoffCheck = false;}
+    if (fltTime.timeCurrent > fltTime.detectLiftoffTime || accelVel > thresholdVel || accelAlt > thresholdAlt) {
+      events.falseLiftoffCheck = false; 
+      events.change = true;}
     //if the acceleration drops below the trigger threshold
     //and the flight time is greater than 0.25 seconds but less than 0.5 seconds
     //and the integrated velocity inidicates the rocket will not go 100 feet
@@ -59,12 +61,13 @@ void checkEvents(){
       accelVel = 0;
       accelAlt = 0;
       //sync the SD card
-      syncSD();}
+      syncSD();
+      events.change = true;}
   }//end falseLiftoffCheck
 
   //check for booster burnout: if the z acceleration is negative
   if (!events.boosterBurnout && events.liftoff && accel.z <= 0) {
-    events.boosterBurnout = true;
+    events.boosterBurnout = events.change = true;
     radio.event = Booster_Burnout;
     if(settings.inflightRecover != 0 && !settings.testMode){EEPROM.update(eeprom.lastEvent, radio.event);}
     events.boosterBurnoutCheck = true;
@@ -72,9 +75,10 @@ void checkEvents(){
     
   //check for booster motor burp for 0.1 second after burnout is detected
   if (events.boosterBurnoutCheck){
-    if(fltTime.timeCurrent - fltTime.boosterBurnout > boosterBurpTime){events.boosterBurnoutCheck = false;}
+    if(fltTime.timeCurrent - fltTime.boosterBurnout > boosterBurpTime){
+      events.boosterBurnoutCheck = events.change = false;}
     else if (events.boosterBurnout && !settings.testMode && accel.z > 0){
-      events.boosterBurnout = false; 
+      events.boosterBurnout = events.change = false; 
       events.boosterBurnoutCheck = false; 
       radio.event = Liftoff;}}
 
@@ -83,7 +87,7 @@ void checkEvents(){
 
     //Fire separation charge if burnout is detected and time is past the separation delay
     if (!events.boosterSeparation &&  events.liftoff && events.boosterBurnout && !events.falseLiftoffCheck && fltTime.timeCurrent - fltTime.boosterBurnout > settings.boosterSeparationDelay) {
-    events.boosterSeparation = true;
+    events.boosterSeparation = events.change = true;
     fltTime.boosterSeparation = fltTime.timeCurrent;
     firePyros('B');
     radio.event = Eject_Booster;
@@ -91,31 +95,31 @@ void checkEvents(){
 
     //Fire second stage
     if (!events.sustainerFireCheck && (!events.apogee || settings.testMode) && events.liftoff && events.boosterBurnout && events.boosterSeparation && !pyroFire && fltTime.timeCurrent - fltTime.boosterSeparation > settings.sustainerFireDelay) {
-      events.sustainerFireCheck = true;
+      events.sustainerFireCheck = events.change = true;
       postFlightCode = 1;
       fltTime.sustainerFireCheck = fltTime.timeCurrent;
       //Check for staging inhibit and fire if OK
-      if (altOK && rotnOK) {
+      if (rotn.altOK && rotn.rotnOK) {
         events.sustainerFire = true;
         firePyros('I');
         radio.event = Fire_Sustainer;
         if(settings.inflightRecover != 0 && !settings.testMode){EEPROM.update(eeprom.lastEvent, radio.event);}}
-      else if (!rotnOK && !altOK){postFlightCode = 4; radio.event = NoFire_RotnAlt_Limit;}
-      else if (!rotnOK) {postFlightCode = 3; radio.event = NoFire_Rotn_Limit;}
-      else if (!altOK) {postFlightCode = 2; radio.event = NoFire_Alt_Limit;}}
+      else if (!rotn.rotnOK && !rotn.altOK){postFlightCode = 4; radio.event = NoFire_RotnAlt_Limit;}
+      else if (!rotn.rotnOK) {postFlightCode = 3; radio.event = NoFire_Rotn_Limit;}
+      else if (!rotn.altOK) {postFlightCode = 2; radio.event = NoFire_Alt_Limit;}}
 
     // Check for sustainer ignition
     if(!events.apogee && !events.sustainerIgnition && events.sustainerFire && accelNow > 10.0){
       radio.event = Sustainer_Ignition; 
       if(settings.inflightRecover != 0 && !settings.testMode){EEPROM.update(eeprom.lastEvent, radio.event);}
-      events.sustainerIgnition = true; 
+      events.sustainerIgnition = events.change = true; 
       fltTime.sustainerIgnition = fltTime.timeCurrent;}
     
     //Check for sustainer burnout
     if(!events.apogee && !events.sustainerBurnout && events.sustainerIgnition && accelNow < 0.0 && fltTime.timeCurrent - fltTime.sustainerIgnition > 100000UL){
       radio.event = Sustainer_Burnout; 
       if(settings.inflightRecover != 0 && !settings.testMode){EEPROM.update(eeprom.lastEvent, radio.event);}
-      events.sustainerBurnout = true; 
+      events.sustainerBurnout = events.change = true; 
       fltTime.sustainerBurnout = fltTime.timeCurrent;}
     
   }//end 2-stage profile
@@ -125,133 +129,138 @@ void checkEvents(){
 
     //AirStart motor 1 if event 1 is main booster ignition
     if(settings.airStart1Event == 'I' && !events.airStart1Check && !events.falseLiftoffCheck && fltTime.timeCurrent > settings.airStart1Delay){
-      events.airStart1Check = true;
+      events.airStart1Check = events.change = true;
       fltTime.airStart1Check = fltTime.timeCurrent;
       postFlightCode = 1;
       //Check for inflight ignition inhibit and fire if OK
-      if (altOK && rotnOK) {
+      if (rotn.altOK && rotn.rotnOK) {
         events.airStart1Fire = true;
         fltTime.airStart1Fire = fltTime.timeCurrent;
         firePyros('1');
         radio.event = Fire_Airstart1;
         if(settings.inflightRecover != 0 && !settings.testMode){EEPROM.update(eeprom.lastEvent, radio.event);}}
-      else if (!rotnOK && !altOK){
+      else if (!rotn.rotnOK && !rotn.altOK){
         postFlightCode = 4; 
         radio.event = NoFire_RotnAlt_Limit;
         if(settings.inflightRecover != 0 && !settings.testMode){EEPROM.update(eeprom.lastEvent, radio.event);}}
-      else if (!rotnOK) {
+      else if (!rotn.rotnOK) {
         postFlightCode = NoFire_Rotn_Limit; 
         radio.event = 18;
         if(settings.inflightRecover != 0 && !settings.testMode){EEPROM.update(eeprom.lastEvent, radio.event);}}
-      else if (!altOK) {
+      else if (!rotn.altOK) {
         postFlightCode = 2; 
         radio.event = NoFire_Alt_Limit;
         if(settings.inflightRecover != 0 && !settings.testMode){EEPROM.update(eeprom.lastEvent, radio.event);}}}
     
     //AirStart motor 1 if event 1 is main booster burnout
     if(settings.airStart1Event == 'B' && events.boosterBurnout && !events.airStart1Check && fltTime.timeCurrent > (fltTime.boosterBurnout + settings.airStart1Delay)){
-      events.airStart1Check = true;
+      events.airStart1Check = events.change = true;
       fltTime.airStart1Check = fltTime.timeCurrent;
       postFlightCode = 1;
       //Check for inflight ignition inhibit and fire if OK
-      if (altOK && rotnOK) {
-        events.airStart1Fire = true;
+      if (rotn.altOK && rotn.rotnOK) {
+        events.airStart1Fire = events.change = true;
         fltTime.airStart1Fire = fltTime.timeCurrent;
         firePyros('1');
         radio.event = Fire_Airstart1;
         if(settings.inflightRecover != 0 && !settings.testMode){EEPROM.update(eeprom.lastEvent, radio.event);}}
-      else if (!rotnOK && !altOK){
+      else if (!rotn.rotnOK && !rotn.altOK){
         postFlightCode = 4; 
         radio.event = NoFire_RotnAlt_Limit;
         if(settings.inflightRecover != 0 && !settings.testMode){EEPROM.update(eeprom.lastEvent, radio.event);}}
-      else if (!rotnOK) {
+      else if (!rotn.rotnOK) {
         postFlightCode = 3; 
         radio.event = NoFire_Rotn_Limit;
         if(settings.inflightRecover != 0 && !settings.testMode){EEPROM.update(eeprom.lastEvent, radio.event);}}
-      else if (!altOK) {
+      else if (!rotn.altOK) {
         postFlightCode = 2; 
         radio.event = NoFire_Alt_Limit;
         if(settings.inflightRecover != 0 && !settings.testMode){EEPROM.update(eeprom.lastEvent, radio.event);}}}
 
     //Look for AirStart 1 Ignition
     if(events.airStart1Fire && !events.apogee && !events.airStart1Ignition && accelNow > 10.0){
-      events.airStart1Ignition = true; 
+      events.airStart1Ignition = events.change = true; 
       fltTime.airStart1Ignition = fltTime.timeCurrent; 
       radio.event = Airstart1_Ignition;
       if(settings.inflightRecover != 0 && !settings.testMode){EEPROM.update(eeprom.lastEvent, radio.event);}}
 
     //Look for AirStart 1 Burnout with a check for a motor burp
     if(!events.airStart1Burnout && events.airStart1Ignition){
-      if(!events.airStart1BurnoutCheck && !events.apogee && !events.airStart1Burnout && accelNow < 0.0){events.airStart1BurnoutCheck = true; fltTime.airStart1Burnout = fltTime.timeCurrent;}
-      if(events.airStart1BurnoutCheck && fltTime.timeCurrent < (fltTime.airStart1Burnout + boosterBurpTime) && accel.z > 0){events.airStart1BurnoutCheck = false;}
+      if(!events.airStart1BurnoutCheck && !events.apogee && !events.airStart1Burnout && accelNow < 0.0){
+        events.airStart1BurnoutCheck = events.change = true; 
+        fltTime.airStart1Burnout = fltTime.timeCurrent;}
+      if(events.airStart1BurnoutCheck && fltTime.timeCurrent < (fltTime.airStart1Burnout + boosterBurpTime) && accel.z > 0){events.airStart1BurnoutCheck = events.change = false;}
       if(events.airStart1BurnoutCheck && fltTime.timeCurrent > (fltTime.airStart1Burnout + boosterBurpTime)){
-        events.airStart1BurnoutCheck = false; events.airStart1Burnout = true; 
+        events.airStart1BurnoutCheck = events.change = false; 
+        events.airStart1Burnout = true; 
         radio.event = Airstart1_Burnout;
         if(settings.inflightRecover != 0 && !settings.testMode){EEPROM.update(eeprom.lastEvent, radio.event);}}}
     
     //AirStart motor 2 if event 2 is airstart1 motor ignition
     if(settings.airStart2Event == 'I' && !events.apogee && !events.airStart2Check && events.airStart1Ignition && fltTime.timeCurrent > fltTime.airStart1Ignition + settings.airStart2Delay){
-      events.airStart2Check = true;
+      events.airStart2Check = events.change = true;
       fltTime.airStart2Check = fltTime.timeCurrent;
       postFlightCode = 1;
       //Check for inflight ignition inhibit and fire if OK
-      if (altOK && rotnOK) {
-        events.airStart2Fire = true;
+      if (rotn.altOK && rotn.rotnOK) {
+        events.airStart2Fire = events.change = true;
         fltTime.airStart2Fire = fltTime.timeCurrent;
         firePyros('2');
         radio.event = Fire_Airstart2;
         if(settings.inflightRecover != 0 && !settings.testMode){EEPROM.update(eeprom.lastEvent, radio.event);}}
-      else if (!rotnOK && !altOK){
+      else if (!rotn.rotnOK && !rotn.altOK){
         postFlightCode = 4; 
         radio.event = NoFire_RotnAlt_Limit;
         if(settings.inflightRecover != 0 && !settings.testMode){EEPROM.update(eeprom.lastEvent, radio.event);}}
-      else if (!rotnOK) {
+      else if (!rotn.rotnOK) {
         postFlightCode = 3; 
         radio.event = NoFire_Rotn_Limit;
         if(settings.inflightRecover != 0 && !settings.testMode){EEPROM.update(eeprom.lastEvent, radio.event);}}
-      else if (!altOK) {
+      else if (!rotn.altOK) {
         postFlightCode = 2; 
         radio.event = NoFire_Alt_Limit;
         if(settings.inflightRecover != 0 && !settings.testMode){EEPROM.update(eeprom.lastEvent, radio.event);}}}
       
     //Airstart motor 2 if event 2 is airstart1 motor burnout
     if(settings.airStart2Event == 'B' && !events.apogee && !events.airStart2Check && events.airStart1Burnout && fltTime.timeCurrent > (fltTime.airStart1Burnout + settings.airStart2Delay)){
-      events.airStart2Check = true;
+      events.airStart2Check = events.change = true;
       fltTime.airStart2Check = fltTime.timeCurrent;
       postFlightCode = 1;
       //Check for inflight ignition inhibit and fire if OK
-      if (altOK && rotnOK) {
-        events.airStart2Fire = true;
+      if (rotn.altOK && rotn.rotnOK) {
+        events.airStart2Fire = events.change = true;
         fltTime.airStart2Fire = fltTime.timeCurrent;
         firePyros('2');
         radio.event = Fire_Airstart2;
         if(settings.inflightRecover != 0 && !settings.testMode){EEPROM.update(eeprom.lastEvent, radio.event);}}
-      else if (!rotnOK && !altOK){
+      else if (!rotn.rotnOK && !rotn.altOK){
         postFlightCode = 4; 
         radio.event = NoFire_RotnAlt_Limit;
         if(settings.inflightRecover != 0 && !settings.testMode){EEPROM.update(eeprom.lastEvent, radio.event);}}
-      else if (!rotnOK) {
+      else if (!rotn.rotnOK) {
         postFlightCode = 3; 
         radio.event = NoFire_Rotn_Limit;
         if(settings.inflightRecover != 0 && !settings.testMode){EEPROM.update(eeprom.lastEvent, radio.event);}}
-      else if (!altOK) {
+      else if (!rotn.altOK) {
         postFlightCode = 2; 
         radio.event = NoFire_Alt_Limit;
         if(settings.inflightRecover != 0 && !settings.testMode){EEPROM.update(eeprom.lastEvent, radio.event);}}}
 
     //Look for AirStart 2 Ignition
     if(events.airStart2Fire && !events.apogee && !events.airStart2Ignition && accelNow > 10.0){
-      events.airStart2Ignition = true; 
+      events.airStart2Ignition = events.change = true; 
       fltTime.airStart2Ignition = fltTime.timeCurrent; 
       radio.event = Airstart2_Ignition;
       if(settings.inflightRecover != 0 && !settings.testMode){EEPROM.update(eeprom.lastEvent, radio.event);}}
 
     //Look for AirStart 2 Burnout
     if(!events.airStart2Burnout && events.airStart2Ignition){
-      if(!events.airStart2BurnoutCheck && !events.apogee && !events.airStart2Burnout && accelNow < 0.0){events.airStart2BurnoutCheck = true; fltTime.airStart2Burnout = fltTime.timeCurrent;}
-      if(events.airStart2BurnoutCheck && fltTime.timeCurrent < (fltTime.airStart2Burnout + boosterBurpTime) && accel.z > 0){events.airStart2BurnoutCheck = false;}
+      if(!events.airStart2BurnoutCheck && !events.apogee && !events.airStart2Burnout && accelNow < 0.0){
+        events.airStart2BurnoutCheck = events.change = true; 
+        fltTime.airStart2Burnout = fltTime.timeCurrent;}
+      if(events.airStart2BurnoutCheck && fltTime.timeCurrent < (fltTime.airStart2Burnout + boosterBurpTime) && accel.z > 0){events.airStart2BurnoutCheck = events.change = false;}
       if(events.airStart2BurnoutCheck && fltTime.timeCurrent > (fltTime.airStart2Burnout + boosterBurpTime)){
-        events.airStart2BurnoutCheck = false; 
+        events.airStart2BurnoutCheck = events.change = false; 
         events.airStart2Burnout = true; 
         radio.event = Airstart2_Burnout;
         if(settings.inflightRecover != 0 && !settings.testMode){EEPROM.update(eeprom.lastEvent, radio.event);}}}
@@ -265,7 +274,7 @@ void checkEvents(){
   bool fusionApogee = (fusionVel < 0) ? true : false;
   //Check for apogee event
   if (!events.apogee && !pyroFire && events.boosterBurnout && !events.boosterBurnoutCheck && !events.falseLiftoffCheck && (accelApogee || baroApogee || fusionApogee)) {
-    events.apogee = true;
+    events.apogee = events.change = true;
     fltTime.apogee = fltTime.timeCurrent;
     radio.event = Apogee;
     if(settings.fltProfile == 'B'){radio.event = Booster_Apogee;} 
@@ -273,7 +282,7 @@ void checkEvents(){
     
   //Fire apgogee charge if the current time > apogeeTime + apogeeDelay
   if (!events.apogeeFire && events.apogee && fltTime.timeCurrent - fltTime.apogee >= settings.apogeeDelay) {
-    events.apogeeFire = true;
+    events.apogeeFire = events.change = true;
     fltTime.apogeeFire = fltTime.timeCurrent;
     firePyros('A');
     radio.event = Fire_Apogee;
@@ -281,11 +290,13 @@ void checkEvents(){
     if(settings.inflightRecover != 0 && !settings.testMode){EEPROM.update(eeprom.lastEvent, radio.event);}}
     
   //Write the data to the card 3s after apogeeFire in case of crash or powerloss
-  if(events.apogeeFire && !syncApogee && !settings.testMode && fltTime.timeCurrent - fltTime.apogeeFire >= 3000000UL){syncSD();syncApogee = true;}
+  if(events.apogeeFire && !syncApogee && !settings.testMode && fltTime.timeCurrent - fltTime.apogeeFire >= 3000000UL){
+    syncSD();
+    syncApogee = true;}
 
   //Detect separation after apogee
   if(events.apogeeFire && !events.mainDeploy && accel.z > 4*g && fltTime.timeCurrent - fltTime.apogeeFire <= 2000000UL){
-    events.apogeeSeparation = true; 
+    events.apogeeSeparation = events.change = true; 
     fltTime.apogeeSeparation = fltTime.timeCurrent; 
     radio.event = Separation;
     if(settings.fltProfile == 'B'){radio.event = Booster_Separation;}
@@ -293,7 +304,7 @@ void checkEvents(){
 
   //Fire main chute charge if the baro altitude is lower than the threshold and at least 1s has passed since apogee
   if (!events.mainDeploy && events.apogeeFire && baro.Alt < settings.mainDeployAlt && fltTime.timeCurrent - fltTime.apogeeFire >= 1000000UL) {
-    events.mainDeploy = true;
+    events.mainDeploy = events.change = true;
     fltTime.mainDeploy = fltTime.timeCurrent;
     firePyros('M');
     radio.event = Fire_Mains;
@@ -307,17 +318,19 @@ void checkEvents(){
       if(settings.inflightRecover != 0 && !settings.testMode){EEPROM.update(eeprom.lastEvent, radio.event);}}
 
   //Write the data to the card 3s after mainDeploy in case of crash or powerloss
-  if(events.mainDeploy && !syncMains && !settings.testMode && fltTime.timeCurrent - fltTime.mainDeploy >= 3000000UL){syncSD();syncMains = true;}
+  if(events.mainDeploy && !syncMains && !settings.testMode && fltTime.timeCurrent - fltTime.mainDeploy >= 3000000UL){
+    syncSD();
+    syncMains = true;}
   
   //Turn off the pyros after the allotted time
   if (pyroFire) {
     //Check if pseudo-PWM is required
     if(sensors.pyroPWM){pulsePyro();}
     //Turn off the pyros
-    if(pyro1.fireStatus && fltTime.timeCurrent - pyro1.fireStart > settings.fireTime){digitalWrite(pyro1.firePin, LOW);pyro1.fireStatus = false;}
-    if(pyro2.fireStatus && fltTime.timeCurrent - pyro2.fireStart > settings.fireTime){digitalWrite(pyro2.firePin, LOW);pyro2.fireStatus = false;}
-    if(pyro3.fireStatus && fltTime.timeCurrent - pyro3.fireStart > settings.fireTime){digitalWrite(pyro3.firePin, LOW);pyro3.fireStatus = false;}
-    if(pyro4.fireStatus && fltTime.timeCurrent - pyro4.fireStart > settings.fireTime){digitalWrite(pyro4.firePin, LOW);pyro4.fireStatus = false;}
+    if(pyro1.fireStatus && fltTime.timeCurrent - pyro1.fireStart > settings.fireTime){digitalWrite(pyro1.firePin, LOW);pyro1.fireStatus = false; SDpyroWrite = true;}
+    if(pyro2.fireStatus && fltTime.timeCurrent - pyro2.fireStart > settings.fireTime){digitalWrite(pyro2.firePin, LOW);pyro2.fireStatus = false; SDpyroWrite = true;}
+    if(pyro3.fireStatus && fltTime.timeCurrent - pyro3.fireStart > settings.fireTime){digitalWrite(pyro3.firePin, LOW);pyro3.fireStatus = false; SDpyroWrite = true;}
+    if(pyro4.fireStatus && fltTime.timeCurrent - pyro4.fireStart > settings.fireTime){digitalWrite(pyro4.firePin, LOW);pyro4.fireStatus = false; SDpyroWrite = true;}
     if(!pyro1.fireStatus && !pyro2.fireStatus && !pyro3.fireStatus && !pyro4.fireStatus){pyroFire = false;}}
 
   //Check for touchdown
